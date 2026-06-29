@@ -1,0 +1,100 @@
+rules_version = '2';
+service cloud.firestore {
+  match /databases/{database}/documents {
+    function isSignedIn() {
+      return request.auth != null;
+    }
+
+    function userRole() {
+      return get(/databases/$(database)/documents/users/$(request.auth.uid)).data.role;
+    }
+
+    function isAdmin() {
+      return isSignedIn() && userRole() == 'admin';
+    }
+
+    function isWorker() {
+      return isSignedIn() && (userRole() == 'worker' || userRole() == 'admin');
+    }
+
+    function isOwner(userId) {
+      return isSignedIn() && request.auth.uid == userId;
+    }
+
+    match /users/{userId} {
+      allow read: if isSignedIn();
+      allow create: if isSignedIn() && request.auth.uid == userId;
+      allow update: if isOwner(userId) || isAdmin();
+      allow delete: if isAdmin();
+    }
+
+    match /issues/{issueId} {
+      allow read: if true;
+      allow create: if isSignedIn();
+      allow update: if isSignedIn() && (
+        isOwner(resource.data.reporterId) ||
+        isWorker() ||
+        isAdmin()
+      );
+      allow delete: if isAdmin();
+    }
+
+    match /comments/{commentId} {
+      allow read: if true;
+      allow create: if isSignedIn();
+      allow update, delete: if isOwner(resource.data.userId) || isAdmin();
+    }
+
+    match /votes/{voteId} {
+      allow read: if true;
+      allow create: if isSignedIn();
+      allow delete: if isOwner(resource.data.userId);
+    }
+
+    match /notifications/{notificationId} {
+      allow read, update: if isOwner(resource.data.userId);
+      allow create: if isWorker() || isAdmin();
+    }
+
+    match /departments/{deptId} {
+      allow read: if true;
+      allow write: if isAdmin();
+    }
+
+    match /workers/{workerId} {
+      allow read: if isSignedIn();
+      allow write: if isAdmin();
+    }
+
+    match /rewards/{rewardId} {
+      allow read: if isSignedIn();
+      allow write: if isAdmin();
+    }
+
+    match /achievements/{achievementId} {
+      allow read: if isSignedIn();
+      allow write: if isAdmin();
+    }
+
+    match /analytics/{docId} {
+      allow read: if isWorker() || isAdmin();
+      allow write: if isAdmin();
+    }
+
+    match /verifications/{verificationId} {
+      allow read: if isSignedIn();
+      allow create: if isSignedIn();
+      allow update: if isWorker() || isAdmin();
+    }
+
+    match /chat_messages/{messageId} {
+      allow read, create: if isSignedIn();
+      allow delete: if isOwner(resource.data.userId) || isAdmin();
+    }
+
+    match /reports/{reportId} {
+      allow read: if isWorker() || isAdmin();
+      allow write: if isAdmin();
+    }
+  }
+}
